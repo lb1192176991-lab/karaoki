@@ -49,6 +49,57 @@ describe("parseLrc", () => {
   it("clamps an absurd offset", () => {
     expect(parseLrc("[offset:999999]\n[00:01.00]x").offsetMs).toBe(30000);
   });
+
+  it("treats malformed timestamps with a missing zero-pad as plain text", () => {
+    const result = parseLrc("[00:1]not a valid stamp");
+    expect(result.synced).toBe(false);
+    expect(result.lines).toEqual([{ time: null, text: "[00:1]not a valid stamp" }]);
+  });
+
+  it("treats non-numeric timestamps as plain text", () => {
+    const result = parseLrc("[ab:cd]not numbers");
+    expect(result.synced).toBe(false);
+    expect(result.lines[0]?.time).toBeNull();
+    expect(result.lines[0]?.text).toBe("[ab:cd]not numbers");
+  });
+
+  it("treats timestamps without brackets as plain text", () => {
+    const result = parseLrc("00:12.50 no brackets");
+    expect(result.synced).toBe(false);
+    expect(result.lines[0]?.time).toBeNull();
+  });
+
+  it("keeps duplicate timestamps as separate lines", () => {
+    const result = parseLrc("[00:10.00]First\n[00:10.00]Second");
+    expect(result.synced).toBe(true);
+    expect(result.lines).toEqual([
+      { time: 10, text: "First" },
+      { time: 10, text: "Second" },
+    ]);
+  });
+
+  it("sorts out-of-order timestamps ascending", () => {
+    const result = parseLrc("[00:30.00]Later\n[00:10.00]Earlier\n[00:20.00]Middle");
+    expect(result.lines.map((line) => line.time)).toEqual([10, 20, 30]);
+    expect(result.lines.map((line) => line.text)).toEqual(["Earlier", "Middle", "Later"]);
+  });
+
+  it("drops empty lines between synced lines", () => {
+    const result = parseLrc("[00:01.00]A\n\n[00:02.00]B");
+    expect(result.lines).toEqual([
+      { time: 1, text: "A" },
+      { time: 2, text: "B" },
+    ]);
+  });
+
+  it("keeps timestamped blank lines as instrumental breaks even when sorted", () => {
+    const result = parseLrc("[00:09.00]End\n[00:03.00]\n[00:01.00]Start");
+    expect(result.lines).toEqual([
+      { time: 1, text: "Start" },
+      { time: 3, text: "" },
+      { time: 9, text: "End" },
+    ]);
+  });
 });
 
 describe("formatTimestamp", () => {
